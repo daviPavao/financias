@@ -73,8 +73,8 @@ const sum=(a,t)=>a.filter(e=>e.type===t).reduce((s,e)=>s+e.value,0);
 const finE=()=>S.fin.flatMap(f=>Array.from({length:f.n},(_,i)=>{const [y,m]=f.first.split('-').map(Number),t=y*12+m-1+i,yy=Math.floor(t/12),mm=t%12+1,dd=Math.min(f.day,new Date(yy,mm,0).getDate());return {id:'f:'+f.id+':'+i,fin:f.id,date:`${yy}-${pad(mm)}-${pad(dd)}`,desc:`${f.name} (${i+1}/${f.n})`,type:'Despesa',cat:'Financiamento',value:Math.max(0,f.value-((f.disc||{})[i]||0)),status:f.paid[i]?'Pago':'Pendente',card:''}}));
 const allE=()=>S.entries.concat(finE());
 const inv=(iso,c)=>{let [y,m,d]=iso.split('-').map(Number);if(c&&d>=c.close){m++;if(m>12){m=1;y++}}return [y,m]};
-const inMonth=(y,m)=>allE().filter(e=>e.date.startsWith(y+'-'+pad(m)));
-const inYear=y=>allE().filter(e=>e.date.startsWith(y+'-'));
+const inMonth=(y,m)=>allE().filter(e=>(e.ym||e.date).startsWith(y+'-'+pad(m)));
+const inYear=y=>allE().filter(e=>(e.ym||e.date).startsWith(y+'-'));
 const br=d=>d.split('-').reverse().join('/');
 let ui={y:2026,q:'',f:'Todos',card:'',op:{}};
 function go(h){location.hash=h}
@@ -94,7 +94,7 @@ function yearsMenu(){
 }
 function yearPage(){
   $('#ttl').textContent='Planilha financeira '+ui.y;
-  const ys=inYear(ui.y),inc=sum(ys,'Receita'),exp=sum(ys,'Despesa'),bal=inc-exp;const al=allE().filter(e=>+e.date.slice(0,4)<=ui.y),acc=sum(al,'Receita')-sum(al,'Despesa');
+  const ys=inYear(ui.y),inc=sum(ys,'Receita'),exp=sum(ys,'Despesa'),bal=inc-exp;const al=allE().filter(e=>+(e.ym||e.date).slice(0,4)<=ui.y),acc=sum(al,'Receita')-sum(al,'Despesa');
   let h='<button class="back" onclick="go(\'\')">← Voltar ao menu</button><div class="tabs">'+YRS.map(y=>`<button class="tab ${y===ui.y?'on':''}" onclick="go('y${y}')">${y}</button>`).join('')+'</div>';
   h+=`<div class="card ${bal<0?'neg':''}" style="text-align:center"><div class="lbl">Saldo total ${ui.y}:</div><div class="big ${bal<0?'rd':'gr'}">${fmt(bal)}</div><div class="mut" style="font-size:14px">Acumulado até dez/${ui.y}: <b>${fmt(acc)}</b></div><div class="row" style="margin-top:18px"><div>Receitas totais:<br><b class="gr">${fmt(inc)}</b></div><div>Despesas totais:<br><b class="rd">${fmt(exp)}</b></div></div></div>`;
   h+=`<div style="height:10px"></div>`;
@@ -116,7 +116,7 @@ function monthPage(y,m){
 }
 function entryHtml(e){
   const c=S.cards.find(c=>c.id===e.card);
-  return `<div class="ent"><div class="row"><span>▫ ${br(e.date)}</span><b class="${e.type==='Receita'?'gr':'rd'}" style="font-size:20px">${e.type==='Receita'?'+':'–'} ${fmt(e.value).replace('-','')}</b></div><div style="font-size:19px;font-weight:600;margin:8px 0">${esc(e.desc)}</div><div class="row" style="align-items:flex-start"><div><span class="ch">${esc(e.cat)}</span><span class="ch ${e.type==='Receita'?'gr':'rd'}">${e.type}</span>${c?`<span class="ch">${esc(c.name)}</span>`:''}${!c&&e.bank?`<span class="ch">🏦 ${esc(e.bank)}</span>`:''}</div><span class="ch ${e.status==='Pago'?'pago':'pend'}" onclick="tog('${e.id}')">${e.status}</span></div><div class="row" style="justify-content:flex-end;gap:8px">${e.fin?`<button class="btn sm" onclick="go('fin')">🏛 Ver financiamento</button>`:`<button class="btn sm" onclick="entryForm('${e.id}')">✎ Editar</button><button class="btn sm rd" onclick="delE('${e.id}')">🗑 Excluir</button>`}</div></div>`;
+  return `<div class="ent"><div class="row"><span>▫ ${br(e.date)}</span><b class="${e.type==='Receita'?'gr':'rd'}" style="font-size:20px">${e.type==='Receita'?'+':'–'} ${fmt(e.value).replace('-','')}</b></div><div style="font-size:19px;font-weight:600;margin:8px 0">${esc(e.desc)}</div><div class="row" style="align-items:flex-start"><div><span class="ch">${esc(e.cat)}</span><span class="ch ${e.type==='Receita'?'gr':'rd'}">${e.type}</span>${c?`<span class="ch">${esc(c.name)}</span>`:''}${!c&&e.bank?`<span class="ch">🏦 ${esc(e.bank)}</span>`:''}${e.ym&&e.ym!==e.date.slice(0,7)?`<span class="ch">Fatura ${e.ym.slice(5)}/${e.ym.slice(0,4)}</span>`:''}</div><span class="ch ${e.status==='Pago'?'pago':'pend'}" onclick="tog('${e.id}')">${e.status}</span></div><div class="row" style="justify-content:flex-end;gap:8px">${e.fin?`<button class="btn sm" onclick="go('fin')">🏛 Ver financiamento</button>`:`<button class="btn sm" onclick="entryForm('${e.id}')">✎ Editar</button><button class="btn sm rd" onclick="delE('${e.id}')">🗑 Excluir</button>`}</div></div>`;
 }
 function lists(){
   const all=inMonth(ui.y,ui.m).filter(e=>(ui.f==='Todos'||e.type===ui.f)&&e.desc.toLowerCase().includes(ui.q.toLowerCase())).sort((a,b)=>a.date.localeCompare(b.date));
@@ -128,7 +128,7 @@ function tog(id){if(id.startsWith('f:')){const p=id.split(':');payF(p[1],+p[2])}
 function delE(id){const e=S.entries.find(e=>e.id===id);
   if(e.grp)modal(`<h3 style="margin-top:0">Excluir parcela</h3><p class="mut">Esta compra foi parcelada no cartão.</p><div style="display:flex;flex-direction:column;gap:8px"><button class="btn" onclick="rmE('${id}',0)">Só esta parcela</button><button class="btn" onclick="rmE('${id}',1)">Esta e as próximas</button><button class="btn" onclick="rmE('${id}',2)">Todas as parcelas</button><button class="btn" onclick="closeM()">Cancelar</button></div>`);
   else confirmBox('Excluir este lançamento?',()=>rmE(id,0))}
-function rmE(id,k){const e=S.entries.find(e=>e.id===id);S.entries=S.entries.filter(x=>!(x.id===id||(k&&x.grp&&x.grp===e.grp&&(k===2||x.date>e.date))));save();closeM();monthPage(ui.y,ui.m)}
+function rmE(id,k){const e=S.entries.find(e=>e.id===id);S.entries=S.entries.filter(x=>!(x.id===id||(k&&x.grp&&x.grp===e.grp&&(k===2||(x.ym||x.date)>(e.ym||e.date)))));save();closeM();monthPage(ui.y,ui.m)}
 function modal(h){$('#mod').innerHTML=`<div class="ov" onclick="if(event.target===this)closeM()"><div class="md">${h}</div></div>`}
 function closeM(){$('#mod').innerHTML=''}
 let cb=null;
@@ -163,18 +163,18 @@ function refCat(v){const cur=v||$('#f_c').value;$('#f_c').innerHTML=S.cats.map(c
 function saveE(id){
   const er=t=>{$('#er').textContent=t};
   const m=$('#f_d').value.match(/^(\d\d)\/(\d\d)\/(\d{4})$/);
-  if(!m||+m[2]!==ui.m||+m[3]!==ui.y||+m[1]<1||+m[1]>new Date(ui.y,ui.m,0).getDate())return er('Data inválida para '+MN[ui.m-1]+' de '+ui.y+'.');
+  const uc=$('#f_t').value==='Despesa'&&$('#f_cc').checked,ed=id&&uc;if(!m||(!ed&&(+m[2]!==ui.m||+m[3]!==ui.y))||+m[1]<1||+m[2]<1||+m[2]>12||+m[1]>new Date(+m[3],+m[2],0).getDate())return er('Data inválida para '+MN[ui.m-1]+' de '+ui.y+'.');
   const desc=$('#f_s').value.trim();if(!desc)return er('Informe a descrição.');
   const val=parseFloat($('#f_v').value.replace(/\./g,'').replace(',','.'));
   if(!(val>=0.01))return er('Valor mínimo de R$ 0,01.');
   const type=$('#f_t').value,usecard=type==='Despesa'&&$('#f_cc').checked;
   if(usecard&&!S.cards.length)return er('Cadastre um cartão primeiro.');
   const iso=`${m[3]}-${m[2]}-${m[1]}`,v=Math.round(val*100)/100,base={type,cat:$('#f_c').value,status:$('#f_p').value,card:usecard?$('#f_k').value:'',bank:usecard?'':$('#f_b').value};
-  if(id){const i=S.entries.findIndex(e=>e.id===id);S.entries[i]=Object.assign({},S.entries[i],base,{date:iso,desc,value:v})}
+  if(id){const i=S.entries.findIndex(e=>e.id===id),o=S.entries[i],r=inv(iso,S.cards.find(c=>c.id===base.card));S.entries[i]=Object.assign({},o,base,{date:iso,desc,value:v,ym:usecard?(o.grp&&o.ym?o.ym:r[0]+'-'+pad(r[1])):''})}
   else if(!usecard)S.entries.push(Object.assign({id:uid(),date:iso,desc,value:v},base));
   else{const c=S.cards.find(c=>c.id===base.card),n=+$('#f_n').value,r=inv(iso,c),g=uid(),d0=+m[1],each=Math.floor(v/n*100)/100;
     for(let i=0;i<n;i++){const t=r[0]*12+r[1]-1+i,yy=Math.floor(t/12),mm=t%12+1;if(yy>YRS[4])break;
-      S.entries.push(Object.assign({id:uid(),grp:n>1?g:'',date:`${yy}-${pad(mm)}-${pad(Math.min(d0,new Date(yy,mm,0).getDate()))}`,desc:n>1?`${desc} (${i+1}/${n})`:desc,value:i===n-1?Math.round((v-each*(n-1))*100)/100:each},base))}}
+      S.entries.push(Object.assign({id:uid(),grp:n>1?g:'',date:iso,ym:yy+'-'+pad(mm),desc:n>1?`${desc} (${i+1}/${n})`:desc,value:i===n-1?Math.round((v-each*(n-1))*100)/100:each},base))}}
   save();closeM();monthPage(ui.y,ui.m);
 }
 const COLORS=['#0a1a5c','#1d4a1a','#3a1a5c','#5c1a2a','#1a3a4a','#4a3a1a'];
