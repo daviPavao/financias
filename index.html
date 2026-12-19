@@ -70,7 +70,7 @@ const fmt=v=>(v<0?'-':'')+'R$ '+Math.abs(v).toLocaleString('pt-BR',{minimumFract
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const sum=(a,t)=>a.filter(e=>e.type===t).reduce((s,e)=>s+e.value,0);
-const finE=()=>S.fin.flatMap(f=>Array.from({length:f.n},(_,i)=>{const [y,m]=f.first.split('-').map(Number),t=y*12+m-1+i,yy=Math.floor(t/12),mm=t%12+1,dd=Math.min(f.day,new Date(yy,mm,0).getDate());return {id:'f:'+f.id+':'+i,fin:f.id,date:`${yy}-${pad(mm)}-${pad(dd)}`,desc:`${f.name} (${i+1}/${f.n})`,type:'Despesa',cat:'Financiamento',value:f.value,status:f.paid[i]?'Pago':'Pendente',card:''}}));
+const finE=()=>S.fin.flatMap(f=>Array.from({length:f.n},(_,i)=>{const [y,m]=f.first.split('-').map(Number),t=y*12+m-1+i,yy=Math.floor(t/12),mm=t%12+1,dd=Math.min(f.day,new Date(yy,mm,0).getDate());return {id:'f:'+f.id+':'+i,fin:f.id,date:`${yy}-${pad(mm)}-${pad(dd)}`,desc:`${f.name} (${i+1}/${f.n})`,type:'Despesa',cat:'Financiamento',value:Math.max(0,f.value-((f.disc||{})[i]||0)),status:f.paid[i]?'Pago':'Pendente',card:''}}));
 const allE=()=>S.entries.concat(finE());
 const inv=(iso,c)=>{let [y,m,d]=iso.split('-').map(Number);if(c&&d>=c.close){m++;if(m>12){m=1;y++}}return [y,m]};
 const inMonth=(y,m)=>allE().filter(e=>e.date.startsWith(y+'-'+pad(m)));
@@ -104,7 +104,7 @@ function yearPage(){
   $('#app').innerHTML=h+'</div>';
 }
 function monthPage(y,m){
-  ui.y=y;ui.q='';ui.f='Todos';ui.card='';ui.bank='';ui.m=m;
+  ui.y=y;ui.q='';ui.f='Todos';ui.card='';ui.bank='';ui.st='';ui.m=m;
   $('#ttl').textContent='Planilha financeira '+y;
   const l=inMonth(y,m),inc=sum(l,'Receita'),exp=sum(l,'Despesa'),bal=inc-exp;
   let h=`<button class="back" onclick="go('y${y}')">← Voltar ao menu</button><h2 style="font-size:30px;margin:0 0 14px">▦ ${MN[m-1]} ${y}</h2><button class="btn pri" onclick="entryForm()">＋ Novo lançamento</button><div style="height:18px"></div>`;
@@ -120,9 +120,9 @@ function entryHtml(e){
 }
 function lists(){
   const all=inMonth(ui.y,ui.m).filter(e=>(ui.f==='Todos'||e.type===ui.f)&&e.desc.toLowerCase().includes(ui.q.toLowerCase())).sort((a,b)=>a.date.localeCompare(b.date));
-  const a=all.filter(e=>!e.card&&(!ui.bank||e.bank===ui.bank)),b=all.filter(e=>e.card&&(!ui.card||e.card===ui.card));
+  const a=all.filter(e=>!e.card&&(!ui.bank||e.bank===ui.bank)),b=all.filter(e=>e.card&&(!ui.card||e.card===ui.card)&&(!ui.st||e.status===ui.st));
   $('#cnt').textContent=all.length+' registros';
-  $('#lists').innerHTML=`<div class="card"><div class="row"><h2 style="margin:0;font-size:20px">Lançamentos</h2><span class="mut">${a.length} registros</span></div><select onchange="ui.bank=this.value;lists()"><option value="">Todos os bancos</option>${S.banks.map(b=>`<option ${ui.bank===b?'selected':''}>${esc(b)}</option>`).join('')}</select>${a.length?a.map(entryHtml).join(''):'<p class="mut" style="text-align:center;padding:24px 0">Nenhum lançamento neste mês.</p>'}</div><div class="card"><div class="row"><h2 style="margin:0;font-size:20px">Compras no cartão de crédito</h2><span class="mut">${b.length}</span></div><div class="lbl" style="margin-top:12px">▭ Cartão</div><select onchange="ui.card=this.value;lists()"><option value="">Todos os cartões</option>${S.cards.map(c=>`<option value="${c.id}" ${ui.card===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>${b.map(entryHtml).join('')}</div>`;
+  $('#lists').innerHTML=`<div class="card"><div class="row"><h2 style="margin:0;font-size:20px">Lançamentos</h2><span class="mut">${a.length} registros</span></div><select onchange="ui.bank=this.value;lists()"><option value="">Todos os bancos</option>${S.banks.map(b=>`<option ${ui.bank===b?'selected':''}>${esc(b)}</option>`).join('')}</select>${a.length?a.map(entryHtml).join(''):'<p class="mut" style="text-align:center;padding:24px 0">Nenhum lançamento neste mês.</p>'}</div><div class="card"><div class="row"><h2 style="margin:0;font-size:20px">Compras no cartão de crédito</h2><span class="mut">${b.length}</span></div><div class="lbl" style="margin-top:12px">▭ Cartão</div><select onchange="ui.card=this.value;lists()"><option value="">Todos os cartões</option>${S.cards.map(c=>`<option value="${c.id}" ${ui.card===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select><div class="seg">${[['','Todas'],['Pago','Pagas'],['Pendente','Pendentes']].map(x=>`<button class="${ui.st===x[0]?'on':''}" onclick="ui.st='${x[0]}';lists()">${x[1]}</button>`).join('')}</div>${b.map(entryHtml).join('')}</div>`;
 }
 function tog(id){if(id.startsWith('f:')){const p=id.split(':');payF(p[1],+p[2])}else{const e=S.entries.find(e=>e.id===id);e.status=e.status==='Pago'?'Pendente':'Pago';save();lists()}}
 function delE(id){const e=S.entries.find(e=>e.id===id);
@@ -182,17 +182,20 @@ function bankMgr(){const el=$('#bm');if(el.innerHTML){el.innerHTML='';return}el.
 function refBank(v){const cur=v||$('#f_b').value;$('#f_b').innerHTML=S.banks.map(c=>`<option ${c===cur?'selected':''}>${esc(c)}</option>`).join('');$('#bm').innerHTML='';bankMgr()}
 function addBank(){const v=$('#nb').value.trim();if(!v||S.banks.includes(v))return;S.banks.push(v);save();refBank(v)}
 function rmBank(i){if(S.banks.length<2)return;S.banks.splice(i,1);save();refBank()}
+const dc=(f,i)=>(f.disc||{})[i]||0;
+function discForm(fid,i){const f=S.fin.find(f=>f.id===fid),d=dc(f,i);modal(`<h3 style="margin-top:0">Desconto na parcela ${i+1}/${f.n}</h3><p class="mut" style="margin-top:0">Valor da parcela: ${fmt(f.value)}</p><label>Desconto (R$)</label><input id="g_dc" inputmode="decimal" value="${d?String(d).replace('.',','):''}" placeholder="0,00"><div class="err" id="er"></div><div class="row"><button class="btn" style="flex:1" onclick="closeM()">Cancelar</button><button class="btn pri" style="flex:1;width:auto" onclick="saveDisc('${fid}',${i})">Salvar</button></div>`)}
+function saveDisc(fid,i){const f=S.fin.find(f=>f.id===fid),v=parseFloat(($('#g_dc').value||'0').replace(/\./g,'').replace(',','.'));if(!(v>=0)||v>f.value)return $('#er').textContent='Informe um desconto entre 0 e o valor da parcela.';f.disc=f.disc||{};if(v>0)f.disc[i]=Math.round(v*100)/100;else delete f.disc[i];save();closeM();finPage()}
 function finPage(){
   $('#ttl').textContent='Planilha financeira';
   let h=`<div class="row" style="margin-bottom:14px"><h2 style="margin:0">🏛 Financiamento</h2><button class="btn pri" style="width:auto;padding:11px 18px" onclick="finForm()">＋ Novo</button></div>`;
   if(!S.fin.length)h+='<div class="card mut">Nenhum financiamento cadastrado. As parcelas entram nas despesas de cada mês, de 2026 a 2030.</div>';
   S.fin.forEach(f=>{
-    const pd=f.paid.filter(Boolean).length,pg=pd*f.value,tot=f.n*f.value,fi=f.paid.findIndex(p=>!p),y0=+f.first.slice(0,4),m0=+f.first.slice(5);
+    const pd=f.paid.filter(Boolean).length,ef=i=>Math.max(0,f.value-((f.disc||{})[i]||0)),pg=f.paid.reduce((s,p,i)=>s+(p?ef(i):0),0),tot=Array.from({length:f.n},(_,i)=>ef(i)).reduce((a,b)=>a+b,0),fi=f.paid.findIndex(p=>!p),y0=+f.first.slice(0,4),m0=+f.first.slice(5);
     h+=`<div class="card"><div class="row"><b style="font-size:20px">${esc(f.name)}</b><span class="mut">${pd}/${f.n} pagas</span></div><div class="row" style="margin-top:10px"><div><small class="mut">PARCELA</small><br><b>${fmt(f.value)}</b></div><div><small class="mut">PAGO</small><br><b class="gr">${fmt(pg)}</b></div><div><small class="mut">RESTANTE</small><br><b class="rd">${fmt(tot-pg)}</b></div></div><div class="bar" style="background:var(--card2)"><i style="width:${pd/f.n*100}%;background:var(--gr)"></i></div><div style="display:flex;flex-wrap:wrap;gap:8px">${fi<0?'<span class="ch gr">Quitado ✓</span>':`<button class="btn sm pri" style="width:auto" onclick="payF('${f.id}',${fi})">Pagar parcela ${fi+1}</button>`}<button class="btn sm" onclick="finForm('${f.id}')">✎ Editar</button><button class="btn sm rd" onclick="delF('${f.id}')">🗑 Excluir</button></div>`;
     const by={};for(let i=0;i<f.n;i++){const yy=Math.floor((y0*12+m0-1+i)/12);(by[yy]=by[yy]||[]).push(i)}
     const fy=fi<0?0:Math.floor((y0*12+m0-1+fi)/12);
     for(const yy in by){const k=f.id+yy,op=k in ui.op?ui.op[k]:+yy===fy;
-      h+=`<details ${op?'open':''} ontoggle="ui.op['${k}']=this.open" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">${yy} <span class="mut">(${by[yy].length} parcelas)</span></summary>`+by[yy].map(i=>{const mm=(y0*12+m0-1+i)%12+1,dd=Math.min(f.day,new Date(+yy,mm,0).getDate());return `<div class="ent row"><div><b>${i+1}/${f.n}</b> · ${pad(dd)}/${pad(mm)}/${yy}<br><span class="${f.paid[i]?'gr':'mut'}" style="font-size:14px">${f.paid[i]?'Paga':'Pendente'}</span></div><div style="text-align:right"><b>${fmt(f.value)}</b><br><button class="btn sm" onclick="payF('${f.id}',${i})">${f.paid[i]?'Desfazer':'Pagar'}</button></div></div>`}).join('')+'</details>'}
+      h+=`<details ${op?'open':''} ontoggle="ui.op['${k}']=this.open" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">${yy} <span class="mut">(${by[yy].length} parcelas)</span></summary>`+by[yy].map(i=>{const mm=(y0*12+m0-1+i)%12+1,dd=Math.min(f.day,new Date(+yy,mm,0).getDate());return `<div class="ent row"><div><b>${i+1}/${f.n}</b> · ${pad(dd)}/${pad(mm)}/${yy}<br><span class="${f.paid[i]?'gr':'mut'}" style="font-size:14px">${f.paid[i]?'Paga':'Pendente'}</span></div><div style="text-align:right"><b>${fmt(ef(i))}</b>${dc(f,i)?`<br><small class="gr">desconto −${fmt(dc(f,i))}</small>`:''}<br><button class="btn sm" onclick="discForm('${f.id}',${i})">% Desconto</button> <button class="btn sm" onclick="payF('${f.id}',${i})">${f.paid[i]?'Desfazer':'Pagar'}</button></div></div>`}).join('')+'</details>'}
     h+='</div>';
   });
   $('#app').innerHTML=h;
@@ -208,7 +211,7 @@ function saveF(id){
   const n=$('#g_n').value.trim(),v=parseFloat($('#g_v').value.replace(/\./g,'').replace(',','.')),p=+$('#g_p').value,d=+$('#g_d').value,y=+$('#g_y').value,m=+$('#g_m').value,k=Math.min(p,Math.max(0,+$('#g_k').value||0));
   if(!n||!(v>0)||!(p>=1)||d<1||d>31||!y)return $('#er').textContent='Preencha todos os campos corretamente.';
   const old=id&&S.fin.find(f=>f.id===id),same=old&&old.paid.filter(Boolean).length===k;
-  const o={id:id||uid(),name:n,value:Math.round(v*100)/100,n:p,day:d,first:y+'-'+pad(m),paid:Array.from({length:p},(_,i)=>same&&old.paid[i]!==undefined?old.paid[i]:i<k)};
+  const o={id:id||uid(),name:n,value:Math.round(v*100)/100,n:p,day:d,first:y+'-'+pad(m),disc:old?old.disc||{}:{},paid:Array.from({length:p},(_,i)=>same&&old.paid[i]!==undefined?old.paid[i]:i<k)};
   if(old)S.fin[S.fin.indexOf(old)]=o;else S.fin.push(o);
   save();closeM();finPage();
 }
