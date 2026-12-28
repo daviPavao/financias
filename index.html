@@ -49,6 +49,7 @@ label{font-weight:600;display:block;margin-top:12px}
 .sm{font-size:14px;padding:7px 14px}
 .back{background:none;border:0;color:var(--mut);padding:0;margin-bottom:10px}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
 </head>
 <body>
 <header><h1 id="ttl">Planilha financeira</h1><button class="btn" onclick="go('')">⌂ Menu</button></header>
@@ -63,6 +64,7 @@ let S={cards:[],entries:[],cats:['Alimentação','Moradia','Transporte','Saúde'
 try{const r=localStorage.getItem(KEY);if(r)S=JSON.parse(r)}catch(e){}
 S.fin=S.fin||[];
 S.banks=S.banks||['Inter','Nubank','PicPay','Dinheiro'];
+S.debts=S.debts||[];
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const $=s=>document.querySelector(s);
 const pad=n=>String(n).padStart(2,'0');
@@ -71,7 +73,8 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const sum=(a,t)=>a.filter(e=>e.type===t).reduce((s,e)=>s+e.value,0);
 const finE=()=>S.fin.flatMap(f=>Array.from({length:f.n},(_,i)=>{const [y,m]=f.first.split('-').map(Number),t=y*12+m-1+i,yy=Math.floor(t/12),mm=t%12+1,dd=Math.min(f.day,new Date(yy,mm,0).getDate());return {id:'f:'+f.id+':'+i,fin:f.id,date:`${yy}-${pad(mm)}-${pad(dd)}`,desc:`${f.name} (${i+1}/${f.n})`,type:'Despesa',cat:'Financiamento',value:Math.max(0,f.value-((f.disc||{})[i]||0)),status:f.paid[i]?'Pago':'Pendente',card:''}}));
-const allE=()=>S.entries.concat(finE());
+const debtE=()=>S.debts.flatMap(d=>d.paid.flatMap((p,i)=>{if(!p)return[];const t=(+d.first.slice(0,4))*12+(+d.first.slice(5))-1+i,yy=Math.floor(t/12),mm=t%12+1;return[{id:'d:'+d.id+':'+i,debt:d.id,date:`${yy}-${pad(mm)}-${pad(Math.min(d.day,new Date(yy,mm,0).getDate()))}`,desc:`${d.name} (${i+1}/${d.n})`,type:'Receita',cat:'Dívida',value:d.vals[i],status:'Pago',card:'',bank:d.bank||''}]}));
+const allE=()=>S.entries.concat(finE(),debtE());
 const inv=(iso,c)=>{let [y,m,d]=iso.split('-').map(Number);if(c&&d>=c.close){m++;if(m>12){m=1;y++}}return [y,m]};
 const inMonth=(y,m)=>allE().filter(e=>(e.ym||e.date).startsWith(y+'-'+pad(m)));
 const inYear=y=>allE().filter(e=>(e.ym||e.date).startsWith(y+'-'));
@@ -80,8 +83,8 @@ let ui={y:2026,q:'',f:'Todos',card:'',op:{}};
 function go(h){location.hash=h}
 function route(){
   const h=location.hash.slice(1);let m;
-  const t=h==='cartoes'?1:h==='fin'?2:0;$('#nav').innerHTML=[['','⌂ Anos'],['cartoes','▭ Cartões'],['fin','🏛 Financiamento']].map((x,i)=>`<button class="tab ${i===t?'on':''}" onclick="go('${x[0]}')">${x[1]}</button>`).join('');
-  if(h==='cartoes')cardsPage();else if(h==='fin')finPage();
+  const t=h==='cartoes'?1:h==='fin'?2:h==='deve'?3:0;$('#nav').innerHTML=[['','⌂ Anos'],['cartoes','▭ Cartões'],['fin','🏛 Financiamento'],['deve','💰 Quem me deve']].map((x,i)=>`<button class="tab ${i===t?'on':''}" onclick="go('${x[0]}')">${x[1]}</button>`).join('');
+  if(h==='cartoes')cardsPage();else if(h==='fin')finPage();else if(h==='deve')debtPage();
   else if(m=h.match(/^m(\d{4})-(\d\d)$/))monthPage(+m[1],+m[2]);
   else if(m=h.match(/^y(\d{4})$/)){ui.y=+m[1];yearPage()}else yearsMenu();
   scrollTo(0,0);
@@ -116,7 +119,7 @@ function monthPage(y,m){
 }
 function entryHtml(e){
   const c=S.cards.find(c=>c.id===e.card);
-  return `<div class="ent"><div class="row"><span>▫ ${br(e.date)}</span><b class="${e.type==='Receita'?'gr':'rd'}" style="font-size:20px">${e.type==='Receita'?'+':'–'} ${fmt(e.value).replace('-','')}</b></div><div style="font-size:19px;font-weight:600;margin:8px 0">${esc(e.desc)}</div><div class="row" style="align-items:flex-start"><div><span class="ch">${esc(e.cat)}</span><span class="ch ${e.type==='Receita'?'gr':'rd'}">${e.type}</span>${c?`<span class="ch">${esc(c.name)}</span>`:''}${!c&&e.bank?`<span class="ch">🏦 ${esc(e.bank)}</span>`:''}${e.ym&&e.ym!==e.date.slice(0,7)?`<span class="ch">Fatura ${e.ym.slice(5)}/${e.ym.slice(0,4)}</span>`:''}${e.adv?'<span class="ch gr">⏩ Adiantada</span>':''}</div><span class="ch ${e.status==='Pago'?'pago':'pend'}" onclick="tog('${e.id}')">${e.status}</span></div><div class="row" style="justify-content:flex-end;gap:8px">${e.fin?`<button class="btn sm" onclick="go('fin')">🏛 Ver financiamento</button>`:`${e.adv?`<button class="btn sm" onclick="undoAdv('${e.id}')">↩ Desfazer</button>`:''}<button class="btn sm" onclick="entryForm('${e.id}')">✎ Editar</button><button class="btn sm rd" onclick="delE('${e.id}')">🗑 Excluir</button>`}</div></div>`;
+  return `<div class="ent"><div class="row"><span>▫ ${br(e.date)}</span><b class="${e.type==='Receita'?'gr':'rd'}" style="font-size:20px">${e.type==='Receita'?'+':'–'} ${fmt(e.value).replace('-','')}</b></div><div style="font-size:19px;font-weight:600;margin:8px 0">${esc(e.desc)}</div><div class="row" style="align-items:flex-start"><div><span class="ch">${esc(e.cat)}</span><span class="ch ${e.type==='Receita'?'gr':'rd'}">${e.type}</span>${c?`<span class="ch">${esc(c.name)}</span>`:''}${!c&&e.bank?`<span class="ch">🏦 ${esc(e.bank)}</span>`:''}${e.ym&&e.ym!==e.date.slice(0,7)?`<span class="ch">Fatura ${e.ym.slice(5)}/${e.ym.slice(0,4)}</span>`:''}${e.adv?'<span class="ch gr">⏩ Adiantada</span>':''}</div><span class="ch ${e.status==='Pago'?'pago':'pend'}" onclick="tog('${e.id}')">${e.status}</span></div><div class="row" style="justify-content:flex-end;gap:8px">${e.fin||e.debt?`<button class="btn sm" onclick="go('${e.debt?'deve':'fin'}')">${e.debt?'💰 Quem me deve':'🏛 Ver financiamento'}</button>`:`${e.adv?`<button class="btn sm" onclick="undoAdv('${e.id}')">↩ Desfazer</button>`:''}<button class="btn sm" onclick="entryForm('${e.id}')">✎ Editar</button><button class="btn sm rd" onclick="delE('${e.id}')">🗑 Excluir</button>`}</div></div>`;
 }
 function lists(){
   const all=inMonth(ui.y,ui.m).filter(e=>(ui.f==='Todos'||e.type===ui.f)&&e.desc.toLowerCase().includes(ui.q.toLowerCase())).sort((a,b)=>a.date.localeCompare(b.date));
@@ -124,16 +127,16 @@ function lists(){
   $('#cnt').textContent=all.length+' registros';
   $('#lists').innerHTML=`<div class="card"><div class="row"><h2 style="margin:0;font-size:20px">Lançamentos</h2><span class="mut">${a.length} registros</span></div><select onchange="ui.bank=this.value;lists()"><option value="">Todos os bancos</option>${S.banks.map(b=>`<option ${ui.bank===b?'selected':''}>${esc(b)}</option>`).join('')}</select>${a.length?a.map(entryHtml).join(''):'<p class="mut" style="text-align:center;padding:24px 0">Nenhum lançamento neste mês.</p>'}</div><div class="card"><div class="row"><h2 style="margin:0;font-size:20px">Compras no cartão de crédito</h2><span class="mut">${b.length}</span></div><div class="lbl" style="margin-top:12px">▭ Cartão</div><select onchange="ui.card=this.value;lists()"><option value="">Todos os cartões</option>${S.cards.map(c=>`<option value="${c.id}" ${ui.card===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select><div class="seg">${[['','Todas'],['Pago','Pagas'],['Pendente','Pendentes']].map(x=>`<button class="${ui.st===x[0]?'on':''}" onclick="ui.st='${x[0]}';lists()">${x[1]}</button>`).join('')}</div><button class="btn sm" style="width:100%;margin:10px 0" onclick="ui.advc='';advForm()">⏩ Adiantar parcela do próximo mês</button>${b.map(entryHtml).join('')}</div>`;
 }
-function tog(id){if(id.startsWith('f:')){const p=id.split(':');payF(p[1],+p[2])}else{const e=S.entries.find(e=>e.id===id);e.status=e.status==='Pago'?'Pendente':'Pago';save();lists()}}
+function tog(id){if(id.startsWith('f:')){const p=id.split(':');payF(p[1],+p[2])}else if(id.startsWith('d:')){const p=id.split(':');payD(p[1],+p[2])}else{const e=S.entries.find(e=>e.id===id);e.status=e.status==='Pago'?'Pendente':'Pago';save();lists()}}
 function delE(id){const e=S.entries.find(e=>e.id===id);
   if(e.grp)modal(`<h3 style="margin-top:0">Excluir parcela</h3><p class="mut">Esta compra foi parcelada no cartão.</p><div style="display:flex;flex-direction:column;gap:8px"><button class="btn" onclick="rmE('${id}',0)">Só esta parcela</button><button class="btn" onclick="rmE('${id}',1)">Esta e as próximas</button><button class="btn" onclick="rmE('${id}',2)">Todas as parcelas</button><button class="btn" onclick="closeM()">Cancelar</button></div>`);
   else confirmBox('Excluir este lançamento?',()=>rmE(id,0))}
 function rmE(id,k){const e=S.entries.find(e=>e.id===id);S.entries=S.entries.filter(x=>!(x.id===id||(k&&x.grp&&x.grp===e.grp&&(k===2||(x.ym||x.date)>(e.ym||e.date)))));save();closeM();monthPage(ui.y,ui.m)}
 function modal(h){$('#mod').innerHTML=`<div class="ov" onclick="if(event.target===this)closeM()"><div class="md">${h}</div></div>`}
-function closeM(){$('#mod').innerHTML=''}
+function closeM(){stopCam();$('#mod').innerHTML=''}
 let cb=null;
 function confirmBox(t,f){cb=f;modal(`<h3 style="margin-top:0">${t}</h3><div class="row"><button class="btn" style="flex:1" onclick="closeM()">Cancelar</button><button class="btn pri" style="flex:1;width:auto" onclick="closeM();cb()">Confirmar</button></div>`)}
-function entryForm(id){
+function entryForm(id){qr=null;qrInfo=null;
   const e=id?S.entries.find(x=>x.id===id):{date:ui.y+'-'+pad(ui.m)+'-01',desc:'',type:'Despesa',cat:S.cats[0],value:'',status:'Pendente',card:''};
   const opt=(a,v)=>a.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('');
   modal(`<h3 style="margin-top:0">${id?'Editar':'Novo'} lançamento</h3><p class="mut" style="margin-top:0">Lançamento de ${MN[ui.m-1]} ${ui.y}. Todos os campos são obrigatórios.</p>
@@ -169,7 +172,7 @@ function saveE(id){
   if(!(val>=0.01))return er('Valor mínimo de R$ 0,01.');
   const type=$('#f_t').value,usecard=type==='Despesa'&&$('#f_cc').checked;
   if(usecard&&!S.cards.length)return er('Cadastre um cartão primeiro.');
-  const iso=`${m[3]}-${m[2]}-${m[1]}`,v=Math.round(val*100)/100,base={type,cat:$('#f_c').value,status:$('#f_p').value,card:usecard?$('#f_k').value:'',bank:usecard?'':$('#f_b').value};
+  const iso=`${m[3]}-${m[2]}-${m[1]}`,v=Math.round(val*100)/100,base={type,cat:$('#f_c').value,status:$('#f_p').value,card:usecard?$('#f_k').value:'',bank:usecard?'':$('#f_b').value};if(!id&&qrInfo&&qrInfo.chave)base.nfe=qrInfo.chave;
   if(id){const i=S.entries.findIndex(e=>e.id===id),o=S.entries[i],r=inv(iso,S.cards.find(c=>c.id===base.card));S.entries[i]=Object.assign({},o,base,{date:iso,desc,value:v,ym:usecard?((o.grp||o.adv)&&o.ym?o.ym:r[0]+'-'+pad(r[1])):''})}
   else if(!usecard)S.entries.push(Object.assign({id:uid(),date:iso,desc,value:v},base));
   else{const c=S.cards.find(c=>c.id===base.card),n=+$('#f_n').value,r=inv(iso,c),g=uid(),d0=+m[1],each=Math.floor(v/n*100)/100;
@@ -182,6 +185,58 @@ function bankMgr(){const el=$('#bm');if(el.innerHTML){el.innerHTML='';return}el.
 function refBank(v){const cur=v||$('#f_b').value;$('#f_b').innerHTML=S.banks.map(c=>`<option ${c===cur?'selected':''}>${esc(c)}</option>`).join('');$('#bm').innerHTML='';bankMgr()}
 function addBank(){const v=$('#nb').value.trim();if(!v||S.banks.includes(v))return;S.banks.push(v);save();refBank(v)}
 function rmBank(i){if(S.banks.length<2)return;S.banks.splice(i,1);save();refBank()}
+let qr=null,qrInfo=null,stream=null,scanT=null;
+function stopCam(){clearInterval(scanT);if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}const c=$('#cam');if(c)c.innerHTML=''}
+async function scanNota(){
+  const cam=$('#cam'),nt=$('#nt');if(stream)return;
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}
+  catch(e){stream=null;nt.textContent='Câmera ao vivo indisponível ('+(e&&e.name||'erro')+'). Tentando a câmera do aparelho; se nada abrir, abra o link no Chrome.';$('#f_cap').click();return}
+  cam.innerHTML='<video id="vd" playsinline muted style="width:100%;border-radius:16px;background:#000"></video><div class="row" style="gap:8px;margin:8px 0"><button class="btn pri" style="flex:2" onclick="shot()">📸 Capturar e ler</button><button class="btn" style="flex:1" onclick="stopCam()">Fechar</button></div>';
+  const v=$('#vd');v.srcObject=stream;try{await v.play()}catch(e){}
+  nt.textContent='Aponte para a nota. Ao ler o QR code, aparece aqui; depois toque em Capturar.';
+  scanT=setInterval(async()=>{const q=await decodeQR(v);if(q&&q!==qr){qr=q;gotQR(q)}},500);
+}
+function shot(){
+  const v=$('#vd');if(!v||!v.videoWidth)return;
+  const k=Math.min(1,1600/Math.max(v.videoWidth,v.videoHeight)),c=document.createElement('canvas');
+  c.width=Math.round(v.videoWidth*k);c.height=Math.round(v.videoHeight*k);c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+  c.toBlob(b=>{stopCam();if(b)askNota(b)},'image/jpeg',.85);
+}
+async function decodeQR(el){
+  const w=el.videoWidth||el.naturalWidth||el.width,h=el.videoHeight||el.naturalHeight||el.height;if(!w)return null;
+  try{if(window.BarcodeDetector){const r=await new BarcodeDetector({formats:['qr_code']}).detect(el);if(r[0]&&r[0].rawValue)return r[0].rawValue}}catch(e){}
+  if(window.jsQR){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(el,0,0,w,h);const r=jsQR(x.getImageData(0,0,w,h).data,w,h);return r?r.data:null}
+  return null;
+}
+function gotQR(q){
+  const nt=$('#nt'),m=q.match(/\d{44}/);qrInfo={raw:q,chave:m?m[0]:'',dup:false};
+  if(!m){nt.textContent='QR lido, mas não parece ser de nota fiscal.';return}
+  const k=m[0];qrInfo.dup=S.entries.some(e=>e.nfe===k);
+  const pp=(q.split('p=')[1]||'').split('|');
+  if(pp.length>=8&&/^\d+(\.\d+)?$/.test(pp[4])&&+pp[4]>0)$('#f_v').value=(+pp[4]).toFixed(2).replace('.',',');
+  nt.textContent=(qrInfo.dup?'⚠ Esta nota já foi lançada antes. ':'QR lido ✓ ')+'Nota nº '+(+k.slice(25,34))+' · emissão '+k.slice(4,6)+'/20'+k.slice(2,4)+'.';
+}
+function qrFromBlob(b){return new Promise(ok=>{const fr=new FileReader();fr.onerror=()=>ok();fr.onload=()=>{const im=new Image();im.onerror=()=>ok();im.onload=async()=>{const q=await decodeQR(im);if(q&&q!==qr){qr=q;gotQR(q)}ok()};im.src=fr.result};fr.readAsDataURL(b)})}
+function shrink(f){return new Promise((ok,no)=>{const fr=new FileReader();fr.onerror=()=>no(new Error('img'));fr.onload=()=>{const im=new Image();im.onerror=()=>no(new Error('img'));im.onload=()=>{const k=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);c.toBlob(b=>b?ok(b):no(new Error('img')),'image/jpeg',.85)};im.src=fr.result};fr.readAsDataURL(f)})}
+async function readNota(inp){
+  const f=inp.files[0];if(!f)return;const g=f;inp.value='';return askNota(g)}
+async function askNota(f){const nt=$('#nt'),inp={value:''};
+  let sample=null;try{sample=window.claude?await claude.use('sample'):null}catch(e){}
+  if(!sample){nt.textContent='Leitura de nota indisponível neste modo de visualização.';inp.value='';return}
+  nt.textContent='Lendo a nota...';
+  try{
+    const lim=await sample.limits();if(!lim.images){nt.textContent='Leitura de imagem indisponível agora.';inp.value='';return}
+    const blob=await shrink(f);await qrFromBlob(blob);
+    const r=await sample.json('Leia esta nota fiscal ou recibo (imagem). Responda SOMENTE um JSON no formato {"descricao":"nome curto do estabelecimento ou da compra","valor":total pago em reais como número com ponto decimal,"data":"AAAA-MM-DD" ou null,"categoria":uma destas opções '+JSON.stringify(S.cats)+' ou null}',{images:[blob]});
+    if(r&&r.descricao)$('#f_s').value=String(r.descricao).slice(0,80);
+    if(r&&+r.valor>0)$('#f_v').value=(+r.valor).toFixed(2).replace('.',',');
+    if(r&&S.cats.includes(r.categoria))$('#f_c').value=r.categoria;
+    let msg='Nota lida'+(qrInfo&&qrInfo.chave?' (QR ✓)':'')+'. Confira os dados e toque em Salvar.'+(qrInfo&&qrInfo.dup?' ⚠ Esta nota já foi lançada antes.':'');
+    if(r&&/^\d{4}-\d\d-\d\d$/.test(r.data||'')){const p=r.data.split('-');if(+p[0]===ui.y&&+p[1]===ui.m)$('#f_d').value=p[2]+'/'+p[1]+'/'+p[0];else msg+=' A data da nota ('+p[2]+'/'+p[1]+'/'+p[0]+') é de outro mês; mantive a data do mês aberto.'}
+    nt.textContent=msg;tg();
+  }catch(e){nt.textContent=e&&e.code==='not_granted'?'Leitura de nota não autorizada.':e&&e.code==='rate_limited'?'Muitas leituras seguidas. Tente em instantes.':'Não consegui ler a nota. Tente outra foto.'}
+  inp.value='';
+}
 function advForm(){
   let ny=ui.y,nm=ui.m+1;if(nm>12){nm=1;ny++}
   const l=inMonth(ny,nm).filter(e=>e.card&&e.status==='Pendente'&&(!ui.advc||e.card===ui.advc));
@@ -192,6 +247,33 @@ function undoAdv(id){const e=S.entries.find(e=>e.id===id);e.ym=e.ym0;delete e.ad
 const dc=(f,i)=>(f.disc||{})[i]||0;
 function discForm(fid,i){const f=S.fin.find(f=>f.id===fid),d=dc(f,i);modal(`<h3 style="margin-top:0">Desconto na parcela ${i+1}/${f.n}</h3><p class="mut" style="margin-top:0">Valor da parcela: ${fmt(f.value)}</p><label>Desconto (R$)</label><input id="g_dc" inputmode="decimal" value="${d?String(d).replace('.',','):''}" placeholder="0,00"><div class="err" id="er"></div><div class="row"><button class="btn" style="flex:1" onclick="closeM()">Cancelar</button><button class="btn pri" style="flex:1;width:auto" onclick="saveDisc('${fid}',${i})">Salvar</button></div>`)}
 function saveDisc(fid,i){const f=S.fin.find(f=>f.id===fid),v=parseFloat(($('#g_dc').value||'0').replace(/\./g,'').replace(',','.'));if(!(v>=0)||v>f.value)return $('#er').textContent='Informe um desconto entre 0 e o valor da parcela.';f.disc=f.disc||{};if(v>0)f.disc[i]=Math.round(v*100)/100;else delete f.disc[i];save();closeM();finPage()}
+function payD(did,i){const d=S.debts.find(d=>d.id===did);d.paid[i]=!d.paid[i];save();location.hash==='#deve'?debtPage():monthPage(ui.y,ui.m)}
+function delD(id){confirmBox('Excluir esta pessoa e todas as parcelas?',()=>{S.debts=S.debts.filter(d=>d.id!==id);save();debtPage()})}
+function debtPage(){
+  $('#ttl').textContent='Planilha financeira';
+  const T=S.debts.reduce((s,d)=>s+d.total,0),R=S.debts.reduce((s,d)=>s+d.vals.reduce((a,v,i)=>a+(d.paid[i]?v:0),0),0);
+  let h=`<div class="row" style="margin-bottom:14px"><h2 style="margin:0">💰 Quem me deve</h2><button class="btn pri" style="width:auto;padding:11px 18px" onclick="debtForm()">＋ Novo</button></div>`;
+  if(!S.debts.length)h+='<div class="card mut">Ninguém cadastrado. As parcelas recebidas entram como receita no mês de cada parcela.</div>';
+  else h+=`<div class="card"><div class="row"><div><small class="mut">TOTAL</small><br><b>${fmt(T)}</b></div><div><small class="mut">RECEBIDO</small><br><b class="gr">${fmt(R)}</b></div><div><small class="mut">A RECEBER</small><br><b style="color:var(--or)">${fmt(T-R)}</b></div></div></div>`;
+  S.debts.forEach(d=>{
+    const pd=d.paid.filter(Boolean).length,rc=d.vals.reduce((a,v,i)=>a+(d.paid[i]?v:0),0),fi=d.paid.findIndex(p=>!p),y0=+d.first.slice(0,4),m0=+d.first.slice(5);
+    h+=`<div class="card"><div class="row"><b style="font-size:20px">${esc(d.name)}</b><span class="mut">${pd}/${d.n} recebidas</span></div>${d.desc?`<div class="mut">${esc(d.desc)}</div>`:''}${d.bank?`<div class="mut">🏦 ${esc(d.bank)}</div>`:''}<div class="row" style="margin-top:10px"><div><small class="mut">TOTAL</small><br><b>${fmt(d.total)}</b></div><div><small class="mut">RECEBIDO</small><br><b class="gr">${fmt(rc)}</b></div><div><small class="mut">FALTA</small><br><b style="color:var(--or)">${fmt(d.total-rc)}</b></div></div><div class="bar" style="background:var(--card2)"><i style="width:${pd/d.n*100}%;background:var(--gr)"></i></div><div style="display:flex;flex-wrap:wrap;gap:8px">${fi<0?'<span class="ch gr">Quitado ✓</span>':`<button class="btn sm pri" style="width:auto" onclick="payD('${d.id}',${fi})">Receber parcela ${fi+1}</button>`}<button class="btn sm" onclick="debtForm('${d.id}')">✎ Editar</button><button class="btn sm rd" onclick="delD('${d.id}')">🗑 Excluir</button></div>`+d.vals.map((v,i)=>{const t=y0*12+m0-1+i,yy=Math.floor(t/12),mm=t%12+1,dd=Math.min(d.day,new Date(yy,mm,0).getDate());return `<div class="ent row"><div><b>Parcela ${i+1}/${d.n}</b> · ${MN[mm-1]}/${yy}<br><span class="${d.paid[i]?'gr':'mut'}" style="font-size:14px">${d.paid[i]?'Recebida':'Prevista dia '+pad(dd)}</span></div><div style="text-align:right"><b>${fmt(v)}</b><br><button class="btn sm" onclick="payD('${d.id}',${i})">${d.paid[i]?'Desfazer':'Receber'}</button></div></div>`}).join('')+'</div>';
+  });
+  $('#app').innerHTML=h;
+}
+function debtForm(id){
+  const d=id?S.debts.find(d=>d.id===id):{name:'',desc:'',total:'',n:'',first:'2026-01',day:10,paid:[]};
+  const fy=+d.first.slice(0,4),fm=+d.first.slice(5),pd=d.paid.filter(Boolean).length;
+  modal(`<h3 style="margin-top:0">${id?'Editar':'Novo'} devedor</h3><label>Quem me deve</label><input id="d_n" value="${esc(d.name)}" placeholder="Nome"><label>Descrição (opcional)</label><input id="d_s" value="${esc(d.desc||'')}" placeholder="Ex: Empréstimo, venda"><label>Banco onde recebo</label><select id="d_b">${S.banks.map(b=>`<option ${b===d.bank?'selected':''}>${esc(b)}</option>`).join('')}</select><label>Valor total (R$)</label><input id="d_v" inputmode="decimal" value="${d.total!==''?String(d.total).replace('.',','):''}"><div class="grid"><div><label>Nº de parcelas</label><input id="d_p" type="number" min="1" max="120" value="${d.n}"></div><div><label>Dia previsto</label><input id="d_d" type="number" min="1" max="31" value="${d.day}"></div></div><div class="grid"><div><label>Mês da 1ª parcela</label><select id="d_m">${MN.map((n,i)=>`<option value="${i+1}" ${i+1===fm?'selected':''}>${n}</option>`).join('')}</select></div><div><label>Ano da 1ª parcela</label><input id="d_y" type="number" min="2026" max="2030" value="${fy}"></div></div><label>Parcelas já recebidas</label><input id="d_k" type="number" min="0" value="${pd}"><div class="err" id="er"></div><div class="row"><button class="btn" style="flex:1" onclick="closeM()">Cancelar</button><button class="btn pri" style="flex:1;width:auto" onclick="saveDebt('${id||''}')">Salvar</button></div>`);
+}
+function saveDebt(id){
+  const n=$('#d_n').value.trim(),t=parseFloat($('#d_v').value.replace(/\./g,'').replace(',','.')),p=+$('#d_p').value,dd=+$('#d_d').value,y=+$('#d_y').value,m=+$('#d_m').value,k=Math.min(p,Math.max(0,+$('#d_k').value||0));
+  if(!n||!(t>0)||!(p>=1)||dd<1||dd>31||!y)return $('#er').textContent='Preencha todos os campos corretamente.';
+  const old=id&&S.debts.find(d=>d.id===id),same=old&&old.n===p&&old.paid.filter(Boolean).length===k,tot=Math.round(t*100)/100,each=Math.floor(tot/p*100)/100;
+  const o={id:id||uid(),name:n,desc:$('#d_s').value.trim(),bank:$('#d_b').value,total:tot,n:p,day:dd,first:y+'-'+pad(m),vals:Array.from({length:p},(_,i)=>i===p-1?Math.round((tot-each*(p-1))*100)/100:each),paid:Array.from({length:p},(_,i)=>same?old.paid[i]:i<k)};
+  if(old)S.debts[S.debts.indexOf(old)]=o;else S.debts.push(o);
+  save();closeM();debtPage();
+}
 function finPage(){
   $('#ttl').textContent='Planilha financeira';
   let h=`<div class="row" style="margin-bottom:14px"><h2 style="margin:0">🏛 Financiamento</h2><button class="btn pri" style="width:auto;padding:11px 18px" onclick="finForm()">＋ Novo</button></div>`;
