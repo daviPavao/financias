@@ -83,8 +83,8 @@ let ui={y:2026,q:'',f:'Todos',card:'',op:{}};
 function go(h){location.hash=h}
 function route(){
   const h=location.hash.slice(1);let m;
-  const t=h==='cartoes'?1:h==='fin'?2:h==='deve'?3:0;$('#nav').innerHTML=[['','⌂ Anos'],['cartoes','▭ Cartões'],['fin','🏛 Financiamento'],['deve','💰 Quem me deve']].map((x,i)=>`<button class="tab ${i===t?'on':''}" onclick="go('${x[0]}')">${x[1]}</button>`).join('');
-  if(h==='cartoes')cardsPage();else if(h==='fin')finPage();else if(h==='deve')debtPage();
+  const t=h==='cartoes'?1:h==='fin'?2:h==='deve'?3:h==='dicas'?4:0;$('#nav').innerHTML=[['','⌂ Anos'],['cartoes','▭ Cartões'],['fin','🏛 Financiamento'],['deve','💰 Quem me deve'],['dicas','💡 Dicas']].map((x,i)=>`<button class="tab ${i===t?'on':''}" onclick="go('${x[0]}')">${x[1]}</button>`).join('');
+  if(h==='cartoes')cardsPage();else if(h==='fin')finPage();else if(h==='deve')debtPage();else if(h==='dicas')tipsPage();
   else if(m=h.match(/^m(\d{4})-(\d\d)$/))monthPage(+m[1],+m[2]);
   else if(m=h.match(/^y(\d{4})$/)){ui.y=+m[1];yearPage();charts()}else{yearsMenu();alerts();backupCard()}
   scrollTo(0,0);
@@ -337,6 +337,21 @@ function calcSim(fid){
   let nn=i?(S1*i>=P?Infinity:Math.log(P/(P-S1*i))/Math.log(1+i)):S1/P;nn=Math.ceil(nn-1e-9);
   const np=r?(i?S1*i/(1-Math.pow(1+i,-r)):S1/r):0,e1=P*r-(P*nn+A),e2=P*r-(np*r+A),hr='<hr style="border:0;border-top:1px solid var(--bd)">';
   $('#s_r').innerHTML=`<div class="card" style="margin:0"><div class="row"><span>Saldo devedor estimado</span><b>${fmt(S0)}</b></div>`+(A>0?`${hr}<b>Reduzindo o prazo</b><div class="row"><span>Parcelas restantes</span><span>${r} → ${nn}</span></div><div class="row"><span>Economia</span><b class="gr">${fmt(e1)}</b></div>${hr}<b>Reduzindo a parcela</b><div class="row"><span>Nova parcela</span><span>${fmt(np)}</span></div><div class="row"><span>Economia</span><b class="gr">${fmt(e2)}</b></div>`:'<p class="mut">Informe o valor do abatimento.</p>')+'<p class="mut" style="font-size:13px;margin-bottom:0">Estimativa: confirme o saldo e as regras com o banco.</p></div>';
+}
+function tipsPage(){
+  $('#ttl').textContent='Planilha financeira';
+  const n=new Date();let y=n.getFullYear(),m=n.getMonth()+1;if(y<YRS[0]){y=YRS[0];m=1}if(y>YRS[4]){y=YRS[4];m=12}
+  const real=n.getFullYear()===y&&n.getMonth()+1===m,T=[];
+  const cur=inMonth(y,m),py=m===1?y-1:y,pm=m===1?12:m-1,prev=py>=YRS[0]?inMonth(py,pm):[];
+  const byC=l=>{const o={};l.filter(e=>e.type==='Despesa').forEach(e=>o[e.cat]=(o[e.cat]||0)+e.value);return o};
+  const cc=byC(cur),pc=byC(prev);
+  Object.keys(cc).forEach(k=>{const a=pc[k]||0,b=cc[k];if(a>0&&b>a*1.2&&b-a>=30)T.push(['🔺',k+' subiu '+Math.round((b/a-1)*100)+'%','De '+fmt(a)+' em '+MN[pm-1]+' para '+fmt(b)+' em '+MN[m-1]+(real?' (o mês ainda está em andamento)':'')+'.'])});
+  const B=S.budgets||{},dl=real?new Date(y,m,0).getDate()-n.getDate()+1:0;
+  Object.keys(B).forEach(k=>{if(!(B[k]>0))return;const g=cc[k]||0,p=g/B[k];if(p>1)T.push(['🚨',k+': meta estourada','Gasto de '+fmt(g)+' para uma meta de '+fmt(B[k])+' (passou '+fmt(g-B[k])+').']);else if(p>=.8)T.push(['⚠️',k+' em '+Math.round(p*100)+'% da meta','Restam '+fmt(B[k]-g)+(dl>0?', cerca de '+fmt((B[k]-g)/dl)+' por dia até o fim do mês':'')+'.'])});
+  S.cards.forEach(c=>{if(!c.limit)return;const u=com(c.id),p=u/c.limit;if(p>=.5)T.push([p>=.7?'💳':'ℹ️',c.name+' com '+Math.round(p*100)+'% do limite comprometido','Em aberto: '+fmt(u)+' de '+fmt(c.limit)+'. Disponível: '+fmt(c.limit-u)+'.'])});
+  const neg=[];for(let i=0;i<=6;i++){const t=y*12+m-1+i,yy=Math.floor(t/12),mm=t%12+1;if(yy>YRS[4])break;const l=inMonth(yy,mm),s=sum(l,'Receita')-sum(l,'Despesa');if(l.length&&s<0)neg.push([yy,mm,s,sum(l,'Receita')===0])}
+  if(neg.length)T.push(['📉','Meses apertados à frente',neg.map(x=>MN[x[1]-1]+'/'+x[0]+': '+fmt(x[2])+(x[3]?' (sem receita lançada)':'')).join(' · ')+'. Vale adiar gastos ou lançar as receitas previstas.']);
+  $('#app').innerHTML=`<h2 style="margin:0 0 6px">💡 Dicas</h2><p class="mut" style="margin-top:0">Baseadas nos seus lançamentos de ${MN[m-1]}/${y}.</p><button class="btn sm" style="margin-bottom:12px" onclick="go('m${y}-${pad(m)}')">Abrir ${MN[m-1]}/${y}</button>`+(T.length?T.map(t=>`<div class="card"><div style="font-size:19px">${t[0]} <b>${esc(t[1])}</b></div><div class="mut" style="margin-top:6px">${esc(t[2])}</div></div>`).join(''):`<div class="card">✅ <b>Tudo certo por aqui</b><div class="mut" style="margin-top:6px">Nenhum alerta agora. Defina metas por categoria no mês para receber dicas de orçamento.</div></div>`);
 }
 function advForm(){
   let ny=ui.y,nm=ui.m+1;if(nm>12){nm=1;ny++}
