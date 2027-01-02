@@ -242,17 +242,18 @@ async function askNota(f){const nt=$('#nt'),inp={value:''};
   inp.value='';
 }
 let cdb=null,cuid=null,synced=false,ptimer=null,phash={},cst='';
-function bkst(){const el=$('#bkst');if(el)el.textContent=cst?cst.replace('☁ ','Nuvem: '):'Nuvem: conectando…'}
+function bkst(){const el=$('#bkst');if(el)el.textContent=cst?cst.replace('☁ ','Nuvem: '):window.claude?'Nuvem: conectando…':'Nuvem: só funciona dentro do Claude. Fora dele, use Exportar e Importar.'}
 function cstat(t){cst=t;const el=$('#sync');if(el)el.textContent=t;bkst()}
 function backupCard(){
   $('#app').insertAdjacentHTML('beforeend',`<div class="card"><h3 style="margin-top:0">Backup dos dados</h3><p class="mut" style="margin-top:0" id="bkst"></p><div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn sm" onclick="exportBk()">⬇ Exportar arquivo</button><label class="btn sm" style="cursor:pointer">⬆ Importar arquivo<input type="file" accept=".json,application/json" style="display:none" onchange="importBk(this)"></label><button class="btn sm" onclick="syncNow()">☁ Sincronizar agora</button></div><div class="mut" id="bkm" style="margin-top:8px;font-size:14px"></div></div>`);
   bkst();
 }
+function dlFallback(m){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='planilha-financeira-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();m.textContent='Arquivo gerado. Se nada baixar, abra o app no navegador.'}catch(e){m.textContent='Não consegui gerar o arquivo.'}}
 async function exportBk(){
   const m=$('#bkm');
-  try{const dl=await claude.use('downloads');if(!dl){m.textContent='Exportar indisponível neste modo de visualização.';return}
+  try{const dl=window.claude?await claude.use('downloads'):null;if(!dl){dlFallback(m);return}
     await dl.save({filename:'planilha-financeira-'+new Date().toISOString().slice(0,10)+'.json',data:JSON.stringify(S)});m.textContent='Arquivo gerado.'}
-  catch(e){m.textContent=e&&e.code==='host_unavailable'?'Este app não salva arquivos. Abra o link no navegador para exportar.':'Exportação cancelada ou não permitida.'}
+  catch(e){if(e&&e.code==='host_unavailable')dlFallback(m);else m.textContent='Exportação cancelada ou não permitida.'}
 }
 function importBk(inp){
   const f=inp.files[0],m=$('#bkm');inp.value='';if(!f)return;
@@ -276,7 +277,7 @@ async function doPush(){
 }
 async function cloudInit(){
   try{
-    const u=await claude.use('user'),d=await claude.use('db');
+    if(!window.claude){cstat('');return}const u=await claude.use('user'),d=await claude.use('db');
     if(!u||!d){cstat('');return}
     cuid=await u.id();if(!cuid){cstat('');return}cdb=d;cstat('☁ conectando…');
     let snap=null;
